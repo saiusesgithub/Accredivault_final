@@ -8,6 +8,9 @@ urlpatterns = [
     path('docs/', views.document_list, name='document_list'),
     path('docs/<str:doc_id>/status/', views.update_document_status, name='update_document_status'),
     
+    # Debug endpoint
+    path('debug/<str:doc_id>/hash/', views.debug_document_hash, name='debug_document_hash'),
+    
     # Audit logs
     path('audit/', views.get_audit_logs, name='get_audit_logs'),
     

@@ -24,9 +24,9 @@ export default function Login() {
       
       // Route based on role
       if (user.role === 'ADMIN') {
-        navigate('/admin');
+        window.location.href = 'http://localhost:3000';
       } else {
-        navigate('/user');
+        window.location.href = 'http://localhost:5173';
       }
     } catch (error) {
       toast.error(error.message || 'Login failed');
@@ -35,112 +35,44 @@ export default function Login() {
     }
   };
 
+  // Demo login functions for easy testing
+  const handleDemoAdmin = () => {
+    setEmail('admin@university.edu');
+    setPassword('demo123');
+  };
+
+  const handleDemoVerifier = () => {
+    setEmail('verifier@company.com');
+    setPassword('demo123');
+  };
+
   return (
-    <div style={{ 
-      minHeight: '100vh',
-      width: '100vw',
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      display: 'flex', 
-      alignItems: 'center', 
-      justifyContent: 'center',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
-      backgroundSize: '400% 400%',
-      animation: 'gradientShift 15s ease infinite',
-      overflow: 'hidden'
-    }}>
+    <div className="min-h-screen w-screen fixed top-0 left-0 flex items-center justify-center bg-gradient-to-br from-primary-600 via-primary-700 to-primary-800 overflow-hidden animate-fade-in">
       {/* Background decorative elements */}
-      <div style={{
-        position: 'absolute',
-        top: '-50%',
-        left: '-50%',
-        width: '200%',
-        height: '200%',
-        background: 'radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%)',
-        animation: 'float 20s ease-in-out infinite'
-      }}></div>
+      <div className="absolute -top-1/2 -left-1/2 w-full h-full bg-radial-gradient opacity-10 animate-float"></div>
       
-      <div style={{
-        position: 'absolute',
-        top: '20%',
-        right: '10%',
-        width: '300px',
-        height: '300px',
-        background: 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%)',
-        borderRadius: '50%',
-        animation: 'float 25s ease-in-out infinite reverse'
-      }}></div>
+      <div className="absolute top-1/5 right-1/10 w-80 h-80 bg-radial-gradient opacity-5 rounded-full animate-float-reverse"></div>
 
-      <div style={{
-        position: 'absolute',
-        bottom: '15%',
-        left: '5%',
-        width: '200px',
-        height: '200px',
-        background: 'radial-gradient(circle, rgba(255,255,255,0.03) 0%, transparent 70%)',
-        borderRadius: '50%',
-        animation: 'float 30s ease-in-out infinite'
-      }}></div>
+      <div className="absolute bottom-1/6 left-1/20 w-60 h-60 bg-radial-gradient opacity-3 rounded-full animate-float-slow"></div>
 
-      <div style={{
-        background: 'rgba(255, 255, 255, 0.95)',
-        padding: '3.5rem',
-        borderRadius: '24px',
-        boxShadow: '0 32px 64px -12px rgba(0, 0, 0, 0.3)',
-        width: '100%',
-        maxWidth: '500px',
-        border: '1px solid rgba(255, 255, 255, 0.3)',
-        backdropFilter: 'blur(20px)',
-        position: 'relative',
-        zIndex: 10
-      }}>
-        <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-          <div style={{
-            width: '100px',
-            height: '100px',
-            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-            borderRadius: '50%',
-            margin: '0 auto 2rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 20px 40px rgba(102, 126, 234, 0.4)',
-            animation: 'pulse 3s ease-in-out infinite'
-          }}>
-            <span style={{ color: 'white', fontSize: '2.5rem', fontWeight: 'bold' }}>A</span>
+      <div className="bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/30 p-14 w-full max-w-lg relative z-10">
+        <div className="text-center mb-12">
+          <div className="w-24 h-24 bg-gradient-to-br from-primary-600 to-primary-700 rounded-full mx-auto mb-8 flex items-center justify-center shadow-xl animate-pulse">
+            <svg className="w-12 h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
           </div>
-          <h1 style={{ 
-            margin: 0, 
-            fontSize: '3rem', 
-            fontWeight: '800',
-            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            marginBottom: '1rem'
-          }}>
+          <h1 className="text-4xl font-bold bg-gradient-to-r from-primary-600 to-primary-700 bg-clip-text text-transparent mb-4">
             AccrediVault
           </h1>
-          <p style={{ 
-            color: '#6b7280', 
-            margin: 0, 
-            fontSize: '1.2rem',
-            fontWeight: '500',
-            lineHeight: '1.5'
-          }}>
+          <p className="text-gray-600 text-lg font-medium">
             Secure Document Verification System
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '1.75rem' }}>
+        <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label style={{ 
-              display: 'block', 
-              marginBottom: '0.75rem', 
-              color: '#374151', 
-              fontWeight: '600',
-              fontSize: '1rem'
-            }}>
+            <label className="block text-sm font-semibold text-gray-700 mb-3">
               Email Address
             </label>
             <input
@@ -148,46 +80,16 @@ export default function Login() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="your.email@domain.com"
-              style={{
-                width: '100%',
-                padding: '1.25rem',
-                border: '2px solid #e5e7eb',
-                borderRadius: '16px',
-                fontSize: '1.1rem',
-                transition: 'all 0.3s ease',
-                boxSizing: 'border-box',
-                background: 'rgba(255, 255, 255, 0.8)'
-              }}
-              onFocus={(e) => {
-                e.target.style.borderColor = '#667eea';
-                e.target.style.boxShadow = '0 0 0 4px rgba(102, 126, 234, 0.15)';
-                e.target.style.transform = 'scale(1.02)';
-              }}
-              onBlur={(e) => {
-                e.target.style.borderColor = '#e5e7eb';
-                e.target.style.boxShadow = 'none';
-                e.target.style.transform = 'scale(1)';
-              }}
+              className="w-full px-5 py-4 border-2 border-gray-200 rounded-xl text-base transition-all duration-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-100 focus:scale-[1.02] bg-white/80"
               required
             />
-            <p style={{ 
-              fontSize: '0.9rem', 
-              color: '#6b7280', 
-              margin: '0.75rem 0 0 0',
-              lineHeight: '1.4'
-            }}>
+            <p className="text-sm text-gray-500 mt-2">
               Your domain determines your access level
             </p>
           </div>
 
           <div>
-            <label style={{ 
-              display: 'block', 
-              marginBottom: '0.75rem', 
-              color: '#374151', 
-              fontWeight: '600',
-              fontSize: '1rem'
-            }}>
+            <label className="block text-sm font-semibold text-gray-700 mb-3">
               Password
             </label>
             <input
@@ -195,26 +97,7 @@ export default function Login() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              style={{
-                width: '100%',
-                padding: '1.25rem',
-                border: '2px solid #e5e7eb',
-                borderRadius: '16px',
-                fontSize: '1.1rem',
-                transition: 'all 0.3s ease',
-                boxSizing: 'border-box',
-                background: 'rgba(255, 255, 255, 0.8)'
-              }}
-              onFocus={(e) => {
-                e.target.style.borderColor = '#667eea';
-                e.target.style.boxShadow = '0 0 0 4px rgba(102, 126, 234, 0.15)';
-                e.target.style.transform = 'scale(1.02)';
-              }}
-              onBlur={(e) => {
-                e.target.style.borderColor = '#e5e7eb';
-                e.target.style.boxShadow = 'none';
-                e.target.style.transform = 'scale(1)';
-              }}
+              className="w-full px-5 py-4 border-2 border-gray-200 rounded-xl text-base transition-all duration-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-100 focus:scale-[1.02] bg-white/80"
               required
             />
           </div>
@@ -222,123 +105,96 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            style={{
-              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-              color: 'white',
-              padding: '1.25rem',
-              border: 'none',
-              borderRadius: '16px',
-              fontSize: '1.2rem',
-              fontWeight: '700',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.7 : 1,
-              transition: 'all 0.3s ease',
-              boxShadow: '0 8px 25px rgba(102, 126, 234, 0.4)',
-              transform: loading ? 'none' : 'translateY(0)',
-              marginTop: '1rem'
-            }}
-            onMouseEnter={(e) => {
-              if (!loading) {
-                e.target.style.transform = 'translateY(-3px) scale(1.02)';
-                e.target.style.boxShadow = '0 12px 35px rgba(102, 126, 234, 0.5)';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (!loading) {
-                e.target.style.transform = 'translateY(0) scale(1)';
-                e.target.style.boxShadow = '0 8px 25px rgba(102, 126, 234, 0.4)';
-              }
-            }}
+            className="w-full bg-gradient-to-r from-primary-600 to-primary-700 text-white py-4 px-6 rounded-xl text-lg font-bold shadow-lg hover:shadow-xl transform hover:-translate-y-1 hover:scale-[1.02] transition-all duration-300 disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none mt-6"
           >
-            {loading ? 'Signing In...' : 'Sign In'}
+            {loading ? (
+              <div className="flex items-center justify-center space-x-2">
+                <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                <span>Signing In...</span>
+              </div>
+            ) : (
+              'Sign In'
+            )}
           </button>
         </form>
 
-        <div style={{ 
-          marginTop: '2.5rem', 
-          padding: '2rem', 
-          background: 'linear-gradient(135deg, rgba(248, 250, 252, 0.9) 0%, rgba(241, 245, 249, 0.9) 100%)',
-          borderRadius: '20px',
-          border: '1px solid rgba(226, 232, 240, 0.8)',
-          backdropFilter: 'blur(10px)'
-        }}>
-          <h3 style={{ 
-            margin: '0 0 1.25rem 0', 
-            fontSize: '1.2rem', 
-            color: '#1e293b',
-            fontWeight: '700',
-            textAlign: 'center'
-          }}>
+        {/* Demo Buttons */}
+        <div className="mt-6 space-y-3">
+          <p className="text-center text-sm text-gray-600 font-medium">Quick Demo Access:</p>
+          <div className="flex gap-3">
+            <button
+              onClick={handleDemoAdmin}
+              className="flex-1 bg-success-600 text-white py-3 px-4 rounded-lg text-sm font-medium hover:bg-success-700 transition-colors duration-200"
+            >
+              Demo Admin
+            </button>
+            <button
+              onClick={handleDemoVerifier}
+              className="flex-1 bg-primary-600 text-white py-3 px-4 rounded-lg text-sm font-medium hover:bg-primary-700 transition-colors duration-200"
+            >
+              Demo Verifier
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-10 p-8 bg-gradient-to-br from-gray-50/90 to-gray-100/90 rounded-2xl border border-gray-200/80 backdrop-blur-sm">
+          <h3 className="text-xl font-bold text-gray-800 mb-5 text-center">
             Access Levels
           </h3>
-          <div style={{ display: 'grid', gap: '1rem' }}>
-            <div style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '1rem',
-              padding: '1rem',
-              background: 'rgba(255, 255, 255, 0.8)',
-              borderRadius: '12px',
-              border: '1px solid rgba(226, 232, 240, 0.8)',
-              transition: 'all 0.2s ease'
-            }}>
-              <div style={{
-                width: '16px',
-                height: '16px',
-                background: '#10b981',
-                borderRadius: '50%',
-                boxShadow: '0 0 10px rgba(16, 185, 129, 0.5)'
-              }}></div>
+          <div className="space-y-4">
+            <div className="flex items-center gap-4 p-4 bg-white/80 rounded-xl border border-gray-200/80 transition-all duration-200 hover:shadow-md">
+              <div className="w-4 h-4 bg-success-500 rounded-full shadow-lg"></div>
               <div>
-                <span style={{ fontWeight: '700', color: '#1e293b', fontSize: '1.1rem' }}>Admin Portal:</span>
-                <span style={{ color: '#64748b', marginLeft: '0.75rem', fontSize: '0.95rem' }}>.edu, .college, .university domains</span>
+                <span className="font-bold text-gray-800 text-lg">Admin Portal:</span>
+                <span className="text-gray-600 ml-3 text-sm">.edu, .college, .university domains</span>
               </div>
             </div>
-            <div style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '1rem',
-              padding: '1rem',
-              background: 'rgba(255, 255, 255, 0.8)',
-              borderRadius: '12px',
-              border: '1px solid rgba(226, 232, 240, 0.8)',
-              transition: 'all 0.2s ease'
-            }}>
-              <div style={{
-                width: '16px',
-                height: '16px',
-                background: '#3b82f6',
-                borderRadius: '50%',
-                boxShadow: '0 0 10px rgba(59, 130, 246, 0.5)'
-              }}></div>
+            <div className="flex items-center gap-4 p-4 bg-white/80 rounded-xl border border-gray-200/80 transition-all duration-200 hover:shadow-md">
+              <div className="w-4 h-4 bg-primary-500 rounded-full shadow-lg"></div>
               <div>
-                <span style={{ fontWeight: '700', color: '#1e293b', fontSize: '1.1rem' }}>Verifier Portal:</span>
-                <span style={{ color: '#64748b', marginLeft: '0.75rem', fontSize: '0.95rem' }}>.com, .org, .corp, .company domains</span>
+                <span className="font-bold text-gray-800 text-lg">Verifier Portal:</span>
+                <span className="text-gray-600 ml-3 text-sm">.com, .org, .corp, .company domains</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <style>
-        {`
-          @keyframes gradientShift {
-            0% { background-position: 0% 50%; }
-            50% { background-position: 100% 50%; }
-            100% { background-position: 0% 50%; }
-          }
-          
-          @keyframes float {
-            0%, 100% { transform: translateY(0px) rotate(0deg); }
-            50% { transform: translateY(-20px) rotate(180deg); }
-          }
-          
-          @keyframes pulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.05); }
-          }
-        `}
-      </style>
+      <style jsx>{`
+        .bg-radial-gradient {
+          background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+        }
+        
+        @keyframes float {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(-20px) rotate(180deg); }
+        }
+        
+        @keyframes float-reverse {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(20px) rotate(-180deg); }
+        }
+        
+        @keyframes float-slow {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(-15px) rotate(90deg); }
+        }
+        
+        .animate-float {
+          animation: float 20s ease-in-out infinite;
+        }
+        
+        .animate-float-reverse {
+          animation: float-reverse 25s ease-in-out infinite;
+        }
+        
+        .animate-float-slow {
+          animation: float-slow 30s ease-in-out infinite;
+        }
+      `}</style>
     </div>
   );
 }

@@ -205,21 +205,20 @@ def verify_document_file(request):
         if embedded_hash:
             calc_hash = embedded_hash
         else:
-            # 2) Fall back to decrypting (if ours) then hash plaintext
-            plaintext = None
-            try:
-                key = get_encryption_key_from_settings()
-                iv_bytes = base64.b64decode(document.enc_iv) if document.enc_iv else None
-                if iv_bytes:
-                    aesgcm = AESGCM(key)
-                    plaintext = aesgcm.decrypt(iv_bytes, payload, None)
-            except Exception:
-                plaintext = None
-            if plaintext is None:
-                plaintext = payload
-            calc_hash = hashlib.sha256(plaintext).hexdigest()
+            # 2) Calculate hash of the uploaded file content (plaintext)
+            # This should match the hash calculated during upload
+            calc_hash = hashlib.sha256(payload).hexdigest()
         
-        is_valid = (calc_hash == document.file_hash)
+        # Debug logging
+        logger.info(f"File verification attempt - Doc ID: {doc_id}")
+        logger.info(f"Embedded hash found: {embedded_hash is not None}")
+        if embedded_hash:
+            logger.info(f"Embedded hash: {embedded_hash}")
+        logger.info(f"Calculated hash: {calc_hash}")
+        logger.info(f"Stored hash: {document.file_hash}")
+        logger.info(f"Hash match: {calc_hash.lower() == document.file_hash.lower()}")
+        
+        is_valid = (calc_hash.lower() == document.file_hash.lower())
         
         # Get verifier info from headers
         verifier_id = request.headers.get('X-User-Id', 'unknown')
@@ -282,7 +281,17 @@ def verify_document_hash(request):
         verifier_id = request.headers.get('X-User-Id', 'unknown')
         verifier_email = request.headers.get('X-User-Email', 'unknown@example.com')
         
-        is_valid = (file_hash.lower() == document.file_hash.lower())
+        # Normalize hashes for comparison (case-insensitive)
+        provided_hash = file_hash.lower().strip()
+        stored_hash = document.file_hash.lower().strip()
+        
+        # Debug logging
+        logger.info(f"Hash verification attempt - Doc ID: {doc_id}")
+        logger.info(f"Provided hash: {provided_hash}")
+        logger.info(f"Stored hash: {stored_hash}")
+        logger.info(f"Hash match: {provided_hash == stored_hash}")
+        
+        is_valid = (provided_hash == stored_hash)
         
         if not is_valid:
             # Create notification for verification failure
@@ -290,7 +299,7 @@ def verify_document_hash(request):
                 type='VERIFICATION_FAILED',
                 priority='HIGH',
                 title=f'Document Verification Failed: {document.title}',
-                message=f'Document "{document.title}" (ID: {doc_id}) failed verification. The provided hash ({file_hash[:16]}...) does not match the stored hash ({document.file_hash[:16]}...). This may indicate document tampering.',
+                message=f'Document "{document.title}" (ID: {doc_id}) failed verification. The provided hash ({provided_hash[:16]}...) does not match the stored hash ({stored_hash[:16]}...). This may indicate document tampering.',
                 document=document,
                 verifier_id=verifier_id,
                 verifier_email=verifier_email
@@ -301,7 +310,7 @@ def verify_document_hash(request):
                 action='VERIFY_FAILED',
                 actor=verifier_id,
                 document=document,
-                details=f'Hash mismatch: provided={file_hash[:16]}..., stored={document.file_hash[:16]}...'
+                details=f'Hash mismatch: provided={provided_hash[:16]}..., stored={stored_hash[:16]}...'
             )
         
         # Log the verification attempt
@@ -504,3 +513,18 @@ def get_audit_logs(request):
     except Exception as e:
         return Response({'error': 'Failed to retrieve audit logs'}, 
                        status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+@api_view(['GET'])
+def debug_document_hash(request, doc_id):
+    """Debug endpoint to check stored hash for a document"""
+    try:
+        document = get_object_or_404(Document, doc_id=doc_id)
+        return Response({
+            'doc_id': doc_id,
+            'title': document.title,
+            'stored_hash': document.file_hash,
+            'stored_hash_lower': document.file_hash.lower(),
+            'created_at': document.created_at.isoformat()
+        })
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)

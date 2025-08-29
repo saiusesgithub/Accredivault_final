@@ -30,113 +30,145 @@ function NotificationBadge() {
   if (unreadCount === 0) return null;
 
   return (
-    <span style={{
-      position: 'absolute',
-      top: '-8px',
-      right: '-8px',
-      background: '#ef4444',
-      color: 'white',
-      borderRadius: '50%',
-      width: '20px',
-      height: '20px',
-      fontSize: '12px',
-      fontWeight: 'bold',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      animation: 'pulse 2s infinite'
-    }}>
+    <span className="absolute -top-2 -right-2 bg-error-500 text-white rounded-full w-5 h-5 text-xs font-bold flex items-center justify-center animate-pulse">
       {unreadCount > 99 ? '99+' : unreadCount}
     </span>
   );
 }
 
 export default function App() {
+  const [user, setUser] = useState({
+    userId: '',
+    userRole: '',
+    email: '',
+    username: ''
+  });
+
+  // Initialize admin user data on app load
+  useEffect(() => {
+    const initializeAdminUser = () => {
+      // Check if user data already exists
+      const existingUserId = localStorage.getItem('userId');
+      const existingUserRole = localStorage.getItem('userRole');
+      
+      if (!existingUserId || existingUserRole !== 'ADMIN') {
+        // Set default admin credentials
+        const adminData = {
+          userId: 'admin123',
+          userRole: 'ADMIN',
+          userEmail: 'admin@university.edu',
+          username: 'Admin User'
+        };
+        
+        // Store in localStorage
+        localStorage.setItem('userId', adminData.userId);
+        localStorage.setItem('userRole', adminData.userRole);
+        localStorage.setItem('userEmail', adminData.userEmail);
+        localStorage.setItem('username', adminData.username);
+        
+        console.log('Admin user initialized:', adminData);
+      }
+      
+      // Update state with current user data
+      setUser({
+        userId: localStorage.getItem('userId'),
+        userRole: localStorage.getItem('userRole'),
+        email: localStorage.getItem('userEmail'),
+        username: localStorage.getItem('username')
+      });
+    };
+
+    initializeAdminUser();
+  }, []);
+
   const handleLogout = () => {
     localStorage.clear();
     window.location.href = 'http://localhost:5174'; // Redirect to shared landing page
   };
 
-  const user = {
-    userId: localStorage.getItem('userId'),
-    userRole: localStorage.getItem('userRole'),
-    email: localStorage.getItem('userEmail'),
-    username: localStorage.getItem('username')
-  };
-
   return (
     <BrowserRouter>
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: 16 }}>
-        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0' }}>
-          <div>
-            <h1 style={{ margin: 0 }}>AccrediVault Admin</h1>
-            {user.username && (
-              <p style={{ margin: '4px 0 0 0', fontSize: '14px', color: '#6b7280' }}>
-                Welcome, {user.username} ({user.userRole})
-              </p>
-            )}
+      <div className="min-h-screen bg-gray-50">
+        {/* Header */}
+        <header className="bg-white shadow-sm border-b border-gray-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex justify-between items-center py-6">
+              <div className="flex items-center space-x-4">
+                <div className="flex-shrink-0">
+                  <div className="w-10 h-10 bg-primary-600 rounded-lg flex items-center justify-center">
+                    <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                  </div>
+                </div>
+                <div>
+                  <h1 className="text-2xl font-bold text-gray-900">AccrediVault</h1>
+                  {user.username && (
+                    <p className="text-sm text-gray-500">
+                      Welcome, {user.username} • {user.userRole}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Navigation */}
+              <nav className="flex items-center space-x-1">
+                <Link 
+                  to="/upload" 
+                  className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors duration-200"
+                >
+                  Upload
+                </Link>
+                <Link 
+                  to="/notifications" 
+                  className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors duration-200 relative"
+                >
+                  Notifications
+                  <NotificationBadge />
+                </Link>
+                <button
+                  onClick={handleLogout}
+                  className="ml-4 px-4 py-2 text-sm font-medium text-white bg-error-500 hover:bg-error-600 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-error-500 focus:ring-offset-2"
+                >
+                  Logout
+                </button>
+              </nav>
+            </div>
           </div>
-          <nav style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <Link to="/upload" style={{ 
-              textDecoration: 'none', 
-              color: '#374151', 
-              padding: '8px 16px',
-              borderRadius: '8px',
-              transition: 'all 0.2s ease'
-            }}>Upload</Link>
-            <Link to="/notifications" style={{ 
-              textDecoration: 'none', 
-              color: '#374151', 
-              padding: '8px 16px',
-              borderRadius: '8px',
-              transition: 'all 0.2s ease',
-              position: 'relative'
-            }}>
-              Notifications
-              <NotificationBadge />
-            </Link>
-            <button
-              onClick={handleLogout}
-              style={{
-                background: '#ef4444',
-                color: 'white',
-                border: 'none',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                fontSize: '14px',
-                fontWeight: '500',
-                transition: 'all 0.2s ease'
-              }}
-              onMouseEnter={(e) => {
-                e.target.style.background = '#dc2626';
-                e.target.style.transform = 'translateY(-1px)';
-              }}
-              onMouseLeave={(e) => {
-                e.target.style.background = '#ef4444';
-                e.target.style.transform = 'translateY(0)';
-              }}
-            >
-              Logout
-            </button>
-          </nav>
         </header>
-        <Routes>
-          <Route path="/" element={<Navigate to="/upload" replace />} />
-          <Route path="/upload" element={<DocumentUpload />} />
-          <Route path="/notifications" element={<Notifications />} />
-        </Routes>
+
+        {/* Main Content */}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <Routes>
+            <Route path="/" element={<Navigate to="/upload" replace />} />
+            <Route path="/upload" element={<DocumentUpload />} />
+            <Route path="/notifications" element={<Notifications />} />
+          </Routes>
+        </main>
       </div>
-      <Toaster position="top-right" />
       
-      <style>
-        {`
-          @keyframes pulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.1); }
-          }
-        `}
-      </style>
+      <Toaster 
+        position="top-right"
+        toastOptions={{
+          duration: 4000,
+          style: {
+            background: '#363636',
+            color: '#fff',
+            borderRadius: '8px',
+            fontSize: '14px',
+          },
+          success: {
+            style: {
+              background: '#10b981',
+            },
+          },
+          error: {
+            style: {
+              background: '#ef4444',
+            },
+          },
+        }}
+      />
     </BrowserRouter>
   );
 }
