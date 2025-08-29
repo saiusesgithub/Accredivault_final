@@ -5,19 +5,25 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from django.shortcuts import get_object_or_404
 from django.core.paginator import Paginator
 from django.http import HttpResponse
-
-from .models import Document, AuditLog
-from .serializers import DocumentSerializer, UploadSerializer, AuditSerializer, StatusUpdateSerializer
+from django.core.files.storage import default_storage
+from django.conf import settings
+from .models import Document, AuditLog, Notification
+from .serializers import (
+    DocumentSerializer, UploadSerializer, StatusUpdateSerializer, 
+    AuditLogSerializer, NotificationSerializer, NotificationSummarySerializer
+)
 from .validators import validate_document
-from .audit import log_action_db
-from .utils import get_user_from_headers, validate_role, get_encryption_key_from_settings
+from .audit import log_action_db, log_action
+from .utils import get_user_from_headers, validate_role, get_encryption_key_from_settings, get_user_info, validate_admin_role
 import logging
 logger = logging.getLogger('documents')
-from django.conf import settings
 import base64
 from io import BytesIO
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import re
+import hashlib
+import os
+from django.utils import timezone
 
 @api_view(['POST'])
 def upload_document(request):
@@ -53,11 +59,9 @@ def upload_document(request):
                 return Response({'error': 'Encryption key missing on server'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             aesgcm = AESGCM(key)
             # Generate 12-byte IV for AES-GCM
-            import os
             iv_bytes = os.urandom(12)
             plaintext = file.read()
             # Compute SHA-256 of plaintext
-            import hashlib
             file_hash = hashlib.sha256(plaintext).hexdigest()
             # Encrypt
             ciphertext = aesgcm.encrypt(iv_bytes, plaintext, None)
@@ -94,19 +98,13 @@ def upload_document(request):
                 'algorithm': document.enc_alg,
                 'issued_at': document.created_at.isoformat()
             }
-            # Provide a download URL for the encrypted file via our endpoint
-            resp['download_url'] = request.build_absolute_uri(f"/api/docs/{document.doc_id}/download/")
             return Response(resp, status=status.HTTP_201_CREATED)
             
         except Exception as e:
-            try:
-                logger.exception("Upload failed: %s", str(e))
-            except Exception:
-                pass
-            return Response({'error': 'Failed to process document upload'}, 
-                           status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(f"Upload failed: {str(e)}")
+            return Response({'error': 'Upload failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    else:
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['GET'])
 def document_detail(request, doc_id):
@@ -115,38 +113,27 @@ def document_detail(request, doc_id):
         document = get_object_or_404(Document, doc_id=doc_id)
         serializer = DocumentSerializer(document, context={'request': request})
         return Response(serializer.data)
-    except Document.DoesNotExist:
-        return Response({'error': 'Document not found'}, 
-                       status=status.HTTP_404_NOT_FOUND)
     except Exception as e:
-        return Response({'error': 'Failed to retrieve document'}, 
-                       status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['GET'])
 def document_list(request):
-    """List documents with filtering and pagination"""
+    """Get list of documents with optional filtering"""
     try:
         documents = Document.objects.all().order_by('-created_at')
         
         # Apply filters
         owner = request.GET.get('owner')
-        status_filter = request.GET.get('status')
-        
         if owner:
             documents = documents.filter(owner=owner)
+        
+        status_filter = request.GET.get('status')
         if status_filter:
-            if status_filter not in ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED']:
-                return Response({'error': 'Invalid status filter'}, 
-                               status=status.HTTP_400_BAD_REQUEST)
             documents = documents.filter(status=status_filter)
         
         # Pagination
-        try:
-            page = int(request.GET.get('page', 1))
-            page_size = min(int(request.GET.get('page_size', 20)), 100)  # Max 100 per page
-        except ValueError:
-            return Response({'error': 'Invalid page or page_size parameter'}, 
-                           status=status.HTTP_400_BAD_REQUEST)
+        page = int(request.GET.get('page', 1))
+        page_size = min(int(request.GET.get('page_size', 20)), 100)
         
         paginator = Paginator(documents, page_size)
         page_obj = paginator.get_page(page)
@@ -161,126 +148,50 @@ def document_list(request):
         })
         
     except Exception as e:
-        return Response({'error': 'Failed to retrieve documents'}, 
-                       status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-@api_view(['PATCH'])
+@api_view(['POST'])
 def update_document_status(request, doc_id):
-    """Update document status (VERIFIER only)"""
-    try:
-        user_id, user_role = get_user_from_headers(request)
-    except Exception as e:
-        return Response({'error': 'Missing or invalid user headers'}, 
-                       status=status.HTTP_400_BAD_REQUEST)
-    
-    # Only verifiers can update status
-    if user_role != 'VERIFIER':
-        return Response({'error': 'Only verifiers can update document status'}, 
-                       status=status.HTTP_403_FORBIDDEN)
-    
+    """Update document status"""
     try:
         document = get_object_or_404(Document, doc_id=doc_id)
-    except Document.DoesNotExist:
-        return Response({'error': 'Document not found'}, 
-                       status=status.HTTP_404_NOT_FOUND)
-    
-    # Check if document can be updated
-    if document.status in ['APPROVED', 'REJECTED']:
-        return Response({'error': f'Document already {document.status.lower()}'}, 
-                       status=status.HTTP_400_BAD_REQUEST)
-    
-    serializer = StatusUpdateSerializer(data=request.data)
-    
-    if serializer.is_valid():
-        try:
-            action = serializer.validated_data['action']
-            
-            # Update status
-            if action == 'APPROVE':
-                document.status = 'APPROVED'
-            elif action == 'REJECT':
-                document.status = 'REJECTED'
-            else:
-                return Response({'error': 'Invalid action. Use APPROVE or REJECT'}, 
-                               status=status.HTTP_400_BAD_REQUEST)
-            
+        serializer = StatusUpdateSerializer(data=request.data)
+        
+        if serializer.is_valid():
+            new_status = serializer.validated_data['status']
+            document.status = new_status
             document.save()
             
             # Log status change
-            log_action_db(document, 'STATUS_CHANGE', user_id)
+            user_id = request.headers.get('X-User-Id', 'unknown')
+            log_action_db(document, f'STATUS_CHANGE_{new_status}', user_id)
             
-            response_serializer = DocumentSerializer(document, context={'request': request})
-            return Response(response_serializer.data)
+            return Response({'success': True, 'status': new_status})
+        else:
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
             
-        except Exception as e:
-            return Response({'error': 'Failed to update document status'}, 
-                           status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-@api_view(['POST'])
-def verify_document(request):
-    """Verify a document by doc_id and file_hash provided by verifier.
-    Expected JSON: { "doc_id": "...", "file_hash": "..." }
-    Returns: { valid: bool, doc: {...optional...} }
-    """
-    try:
-        data = request.data or {}
-        doc_id = data.get('doc_id')
-        file_hash = data.get('file_hash')
-        if not doc_id or not file_hash:
-            return Response({'error': 'doc_id and file_hash are required'}, status=status.HTTP_400_BAD_REQUEST)
-        document = get_object_or_404(Document, doc_id=doc_id)
-        is_valid = (document.file_hash == file_hash)
-        payload = {'valid': bool(is_valid)}
-        if is_valid:
-            payload['doc'] = DocumentSerializer(document, context={'request': request}).data
-        return Response(payload, status=status.HTTP_200_OK)
-    except Document.DoesNotExist:
-        return Response({'error': 'Document not found'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception:
-        return Response({'error': 'Verification failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-@api_view(['GET'])
-def download_encrypted_document(request, doc_id):
-    """Return the encrypted file as a download attachment.
-    Allowed roles: ADMIN (institution) and VERIFIER.
-    """
-    try:
-        user_id, user_role = get_user_from_headers(request)
-    except Exception:
-        return Response({'error': 'Missing or invalid user headers'}, status=status.HTTP_400_BAD_REQUEST)
-    if user_role not in ['ADMIN', 'VERIFIER']:
-        return Response({'error': 'Not authorized to download document'}, status=status.HTTP_403_FORBIDDEN)
-    try:
-        document = get_object_or_404(Document, doc_id=doc_id)
-        document.file.open('rb')
-        data = document.file.read()
-        response = HttpResponse(data, content_type='application/octet-stream')
-        response['Content-Disposition'] = f'attachment; filename="{document.file.name.split("/")[-1]}"'
-        return response
-    except Document.DoesNotExist:
-        return Response({'error': 'Document not found'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception:
-        return Response({'error': 'Failed to download document'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except Exception as e:
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['POST'])
 def verify_document_file(request):
-    """Verify by accepting an uploaded file and a doc_id.
-    - Expects multipart/form-data with fields: file, doc_id
-    - Attempts to decrypt using stored IV and server key; if decrypt fails, treats file as plaintext
-    - Computes SHA-256 over plaintext and compares with stored file_hash
-    """
+    """Verify document by uploading file - creates notification on failure"""
     try:
         doc_id = request.data.get('doc_id')
-        upload = request.FILES.get('file')
-        if not doc_id or not upload:
-            return Response({'error': 'doc_id and file are required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not doc_id:
+            return Response({'error': 'doc_id is required'}, status=400)
+        
         document = get_object_or_404(Document, doc_id=doc_id)
-        key = get_encryption_key_from_settings()
-        if key is None:
-            return Response({'error': 'Encryption key missing on server'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        
+        if 'file' not in request.FILES:
+            return Response({'error': 'No file uploaded'}, status=400)
+        
+        upload = request.FILES['file']
+        if not upload.name.lower().endswith('.pdf'):
+            return Response({'error': 'Only PDF files allowed'}, status=400)
+        
         payload = upload.read()
+        
         # 1) Try to extract embedded hash from stamped PDF comments tail
         embedded_hash = None
         try:
@@ -297,6 +208,7 @@ def verify_document_file(request):
             # 2) Fall back to decrypting (if ours) then hash plaintext
             plaintext = None
             try:
+                key = get_encryption_key_from_settings()
                 iv_bytes = base64.b64decode(document.enc_iv) if document.enc_iv else None
                 if iv_bytes:
                     aesgcm = AESGCM(key)
@@ -305,22 +217,254 @@ def verify_document_file(request):
                 plaintext = None
             if plaintext is None:
                 plaintext = payload
-            import hashlib
             calc_hash = hashlib.sha256(plaintext).hexdigest()
+        
         is_valid = (calc_hash == document.file_hash)
-        result = {'valid': bool(is_valid), 'doc_id': doc_id}
-        if is_valid:
-            result['doc'] = DocumentSerializer(document, context={'request': request}).data
-        else:
-            result['reason'] = 'hash-mismatch'
-        return Response(result, status=status.HTTP_200_OK)
-    except Document.DoesNotExist:
-        return Response({'error': 'Document not found'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception:
-        return Response({'error': 'Verification failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        
+        # Get verifier info from headers
+        verifier_id = request.headers.get('X-User-Id', 'unknown')
+        verifier_email = request.headers.get('X-User-Email', 'unknown@example.com')
+        
+        if not is_valid:
+            # Create notification for verification failure
+            notification = Notification.objects.create(
+                type='VERIFICATION_FAILED',
+                priority='HIGH',
+                title=f'Document Verification Failed: {document.title}',
+                message=f'Document "{document.title}" (ID: {doc_id}) failed verification. The uploaded file hash ({calc_hash[:16]}...) does not match the stored hash ({document.file_hash[:16]}...). This may indicate document tampering.',
+                document=document,
+                verifier_id=verifier_id,
+                verifier_email=verifier_email
+            )
+            
+            # Log the verification failure
+            log_action(
+                action='VERIFY_FAILED',
+                actor=verifier_id,
+                document=document,
+                details=f'Hash mismatch: uploaded={calc_hash[:16]}..., stored={document.file_hash[:16]}...'
+            )
+        
+        # Log the verification attempt
+        log_action(
+            action='VERIFY_ATTEMPT',
+            actor=verifier_id,
+            document=document,
+            details=f'Verification {"succeeded" if is_valid else "failed"} via file upload'
+        )
+        
+        return Response({
+            'is_valid': is_valid,
+            'document_id': doc_id,
+            'document_title': document.title,
+            'stored_hash': document.file_hash,
+            'calculated_hash': calc_hash,
+            'verification_method': 'file_upload',
+            'notification_created': not is_valid
+        })
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
+
+@api_view(['POST'])
+def verify_document_hash(request):
+    """Verify document by hash - creates notification on failure"""
+    try:
+        doc_id = request.data.get('doc_id')
+        file_hash = request.data.get('file_hash')
+        
+        if not doc_id or not file_hash:
+            return Response({'error': 'Both doc_id and file_hash are required'}, status=400)
+        
+        document = get_object_or_404(Document, doc_id=doc_id)
+        
+        # Get verifier info from headers
+        verifier_id = request.headers.get('X-User-Id', 'unknown')
+        verifier_email = request.headers.get('X-User-Email', 'unknown@example.com')
+        
+        is_valid = (file_hash.lower() == document.file_hash.lower())
+        
+        if not is_valid:
+            # Create notification for verification failure
+            notification = Notification.objects.create(
+                type='VERIFICATION_FAILED',
+                priority='HIGH',
+                title=f'Document Verification Failed: {document.title}',
+                message=f'Document "{document.title}" (ID: {doc_id}) failed verification. The provided hash ({file_hash[:16]}...) does not match the stored hash ({document.file_hash[:16]}...). This may indicate document tampering.',
+                document=document,
+                verifier_id=verifier_id,
+                verifier_email=verifier_email
+            )
+            
+            # Log the verification failure
+            log_action(
+                action='VERIFY_FAILED',
+                actor=verifier_id,
+                document=document,
+                details=f'Hash mismatch: provided={file_hash[:16]}..., stored={document.file_hash[:16]}...'
+            )
+        
+        # Log the verification attempt
+        log_action(
+            action='VERIFY_ATTEMPT',
+            actor=verifier_id,
+            document=document,
+            details=f'Verification {"succeeded" if is_valid else "failed"} via hash'
+        )
+        
+        return Response({
+            'is_valid': is_valid,
+            'document_id': doc_id,
+            'document_title': document.title,
+            'stored_hash': document.file_hash,
+            'provided_hash': file_hash,
+            'verification_method': 'hash_verification',
+            'notification_created': not is_valid
+        })
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
+
+# Notification Views
+@api_view(['GET'])
+def get_notifications(request):
+    """Get all notifications for admin"""
+    try:
+        # Validate admin role
+        user_info = get_user_info(request)
+        if not user_info or not validate_admin_role(user_info):
+            return Response({'error': 'Admin access required'}, status=403)
+        
+        # Get query parameters
+        notification_type = request.query_params.get('type')
+        is_read = request.query_params.get('is_read')
+        priority = request.query_params.get('priority')
+        
+        # Build queryset
+        notifications = Notification.objects.all()
+        
+        if notification_type:
+            notifications = notifications.filter(type=notification_type)
+        if is_read is not None:
+            notifications = notifications.filter(is_read=is_read.lower() == 'true')
+        if priority:
+            notifications = notifications.filter(priority=priority)
+        
+        # Pagination
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 20))
+        start = (page - 1) * page_size
+        end = start + page_size
+        
+        total_count = notifications.count()
+        notifications_page = notifications[start:end]
+        
+        serializer = NotificationSerializer(notifications_page, many=True, context={'request': request})
+        
+        return Response({
+            'notifications': serializer.data,
+            'pagination': {
+                'page': page,
+                'page_size': page_size,
+                'total_count': total_count,
+                'total_pages': (total_count + page_size - 1) // page_size
+            }
+        })
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
 
 @api_view(['GET'])
-def audit_logs(request):
+def get_notification_summary(request):
+    """Get notification summary (unread count) for admin"""
+    try:
+        # Validate admin role
+        user_info = get_user_info(request)
+        if not user_info or not validate_admin_role(user_info):
+            return Response({'error': 'Admin access required'}, status=403)
+        
+        unread_count = Notification.objects.filter(is_read=False).count()
+        
+        # Get counts by type
+        type_counts = {}
+        for notification_type, _ in Notification.NOTIFICATION_TYPES:
+            type_counts[notification_type] = Notification.objects.filter(
+                type=notification_type, 
+                is_read=False
+            ).count()
+        
+        # Get counts by priority
+        priority_counts = {}
+        for priority, _ in Notification.PRIORITY_LEVELS:
+            priority_counts[priority] = Notification.objects.filter(
+                priority=priority, 
+                is_read=False
+            ).count()
+        
+        return Response({
+            'total_unread': unread_count,
+            'by_type': type_counts,
+            'by_priority': priority_counts
+        })
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
+
+@api_view(['POST'])
+def mark_notification_read(request, notification_id):
+    """Mark a notification as read"""
+    try:
+        # Validate admin role
+        user_info = get_user_info(request)
+        if not user_info or not validate_admin_role(user_info):
+            return Response({'error': 'Admin access required'}, status=403)
+        
+        notification = get_object_or_404(Notification, id=notification_id)
+        notification.mark_as_read()
+        
+        return Response({'success': True, 'message': 'Notification marked as read'})
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
+
+@api_view(['POST'])
+def mark_all_notifications_read(request):
+    """Mark all notifications as read"""
+    try:
+        # Validate admin role
+        user_info = get_user_info(request)
+        if not user_info or not validate_admin_role(user_info):
+            return Response({'error': 'Admin access required'}, status=403)
+        
+        Notification.objects.filter(is_read=False).update(
+            is_read=True,
+            read_at=timezone.now()
+        )
+        
+        return Response({'success': True, 'message': 'All notifications marked as read'})
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
+
+@api_view(['DELETE'])
+def delete_notification(request, notification_id):
+    """Delete a notification"""
+    try:
+        # Validate admin role
+        user_info = get_user_info(request)
+        if not user_info or not validate_admin_role(user_info):
+            return Response({'error': 'Admin access required'}, status=403)
+        
+        notification = get_object_or_404(Notification, id=notification_id)
+        notification.delete()
+        
+        return Response({'success': True, 'message': 'Notification deleted'})
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
+
+@api_view(['GET'])
+def get_audit_logs(request):
     """Get audit logs with optional document filtering"""
     doc_id = request.GET.get('doc_id')
     
@@ -348,7 +492,7 @@ def audit_logs(request):
         paginator = Paginator(logs, page_size)
         page_obj = paginator.get_page(page)
         
-        serializer = AuditSerializer(page_obj.object_list, many=True)
+        serializer = AuditLogSerializer(page_obj.object_list, many=True)
         
         return Response({
             'results': serializer.data,

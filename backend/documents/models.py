@@ -38,11 +38,58 @@ class Document(models.Model):
     class Meta:
         ordering = ['-created_at']
 
+class Notification(models.Model):
+    NOTIFICATION_TYPES = [
+        ('VERIFICATION_FAILED', 'Document Verification Failed'),
+        ('TAMPERING_DETECTED', 'Document Tampering Detected'),
+        ('SYSTEM_ALERT', 'System Alert'),
+        ('UPLOAD_SUCCESS', 'Document Upload Success'),
+    ]
+    
+    PRIORITY_LEVELS = [
+        ('LOW', 'Low'),
+        ('MEDIUM', 'Medium'),
+        ('HIGH', 'High'),
+        ('CRITICAL', 'Critical'),
+    ]
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    type = models.CharField(max_length=20, choices=NOTIFICATION_TYPES, default='VERIFICATION_FAILED')
+    priority = models.CharField(max_length=10, choices=PRIORITY_LEVELS, default='MEDIUM')
+    title = models.CharField(max_length=200)
+    message = models.TextField()
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, null=True, blank=True, related_name='notifications')
+    verifier_id = models.CharField(max_length=100, blank=True, default='')  # Who triggered the verification
+    verifier_email = models.CharField(max_length=255, blank=True, default='')  # Verifier's email
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    read_at = models.DateTimeField(null=True, blank=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['type', 'is_read']),
+            models.Index(fields=['created_at']),
+            models.Index(fields=['priority', 'is_read']),
+        ]
+    
+    def __str__(self):
+        return f"{self.type}: {self.title} - {self.created_at.strftime('%Y-%m-%d %H:%M')}"
+    
+    def mark_as_read(self):
+        if not self.is_read:
+            self.is_read = True
+            self.read_at = timezone.now()
+            self.save(update_fields=['is_read', 'read_at'])
+
 class AuditLog(models.Model):
     ACTION_CHOICES = [
         ('UPLOAD', 'Upload'),
         ('VALIDATE', 'Validate'),
         ('STATUS_CHANGE', 'Status Change'),
+        ('VERIFY_ATTEMPT', 'Verify Attempt'),
+        ('VERIFY_FAILED', 'Verify Failed'),
+        ('VERIFY_SUCCESS', 'Verify Success'),
     ]
     
     doc = models.ForeignKey(Document, on_delete=models.CASCADE, related_name='audit_logs')

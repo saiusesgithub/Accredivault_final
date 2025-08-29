@@ -14,6 +14,26 @@ def get_user_from_headers(request):
     
     return user_id, user_role
 
+def get_user_info(request):
+    """Extract user info from custom headers - returns dict or None"""
+    try:
+        user_id = request.headers.get('X-User-Id')
+        user_role = request.headers.get('X-User-Role')
+        
+        if not user_id or not user_role:
+            return None
+            
+        return {
+            'user_id': user_id,
+            'user_role': user_role
+        }
+    except Exception:
+        return None
+
+def validate_admin_role(user_info):
+    """Check if user has admin role"""
+    return user_info and user_info.get('user_role') == 'ADMIN'
+
 def validate_role(required_role, user_role):
     """Check if user has required role"""
     role_hierarchy = {

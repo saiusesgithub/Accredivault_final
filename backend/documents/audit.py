@@ -18,3 +18,22 @@ def log_action_db(doc, action, actor):
     )
     
     return hash_value
+
+def log_action(action, actor, document, details=None):
+    """Log action to database with enhanced details"""
+    # Include details in the hash if provided
+    if details:
+        content = f"{document.doc_id}{action}{actor}{document.status}{details}"
+    else:
+        content = f"{document.doc_id}{action}{actor}{document.status}"
+    
+    hash_value = make_hash(content)
+    
+    AuditLog.objects.create(
+        doc=document,
+        action=action,
+        actor=actor,
+        hash=hash_value
+    )
+    
+    return hash_value

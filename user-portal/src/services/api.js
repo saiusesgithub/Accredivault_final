@@ -10,14 +10,18 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const userId = localStorage.getItem('userId');
   const userRole = localStorage.getItem('userRole');
+  const userEmail = localStorage.getItem('userEmail');
+  
   if (userId) config.headers['X-User-Id'] = userId;
   if (userRole) config.headers['X-User-Role'] = userRole;
+  if (userEmail) config.headers['X-User-Email'] = userEmail;
+  
   return config;
 });
 
-export const verifyAPI = {
-  byHash: async ({ doc_id, file_hash }) => (await api.post('/verify/', { doc_id, file_hash })).data,
-  byFile: async (docId, file) => {
+export const documentAPI = {
+  verifyByHash: async ({ doc_id, file_hash }) => (await api.post('/verify/', { doc_id, file_hash })).data,
+  verifyByFile: async (docId, file) => {
     const fd = new FormData();
     fd.append('doc_id', docId);
     fd.append('file', file);

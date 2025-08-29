@@ -1,27 +1,19 @@
 from rest_framework import serializers
-from .models import Document, AuditLog
+from .models import Document, AuditLog, Notification
 
 class DocumentSerializer(serializers.ModelSerializer):
     file_url = serializers.SerializerMethodField()
     ai = serializers.SerializerMethodField()
-    hash = serializers.SerializerMethodField()
+    hash = serializers.CharField(source='file_hash', read_only=True)
     uploaded_at = serializers.DateTimeField(source='created_at', read_only=True)
     
     class Meta:
         model = Document
-        fields = [
-            'doc_id', 'title', 'owner', 'status', 'file_url', 
-            'ai', 'hash', 'uploaded_at', 'created_at', 'updated_at'
-        ]
-        read_only_fields = ['doc_id', 'created_at', 'updated_at']
+        fields = ['doc_id', 'title', 'owner', 'file', 'file_url', 'status', 'ai', 'hash', 'uploaded_at', 'storage_backend']
     
     def get_file_url(self, obj):
-        request = self.context.get('request')
-        if obj.file and request:
-            try:
-                return request.build_absolute_uri(obj.file.url)
-            except Exception:
-                return None
+        if obj.file:
+            return self.context['request'].build_absolute_uri(obj.file.url)
         return None
     
     def get_ai(self, obj):
@@ -29,73 +21,79 @@ class DocumentSerializer(serializers.ModelSerializer):
             'confidence': obj.ai_confidence or 0,
             'issues': obj.ai_issues or []
         }
+
+class NotificationSerializer(serializers.ModelSerializer):
+    document_title = serializers.CharField(source='document.title', read_only=True)
+    document_owner = serializers.CharField(source='document.owner', read_only=True)
+    time_ago = serializers.SerializerMethodField()
+    priority_color = serializers.SerializerMethodField()
     
-    def get_hash(self, obj):
-        # Prefer stored file hash; fallback to legacy computed hash
-        if getattr(obj, 'file_hash', None):
-            return obj.file_hash
-        try:
-            from .audit import make_hash
-            return make_hash(f"{obj.doc_id}{obj.title}{obj.status}")
-        except Exception:
-            return "hash-error"
+    class Meta:
+        model = Notification
+        fields = [
+            'id', 'type', 'priority', 'title', 'message', 'document_title', 
+            'document_owner', 'verifier_id', 'verifier_email', 'is_read', 
+            'created_at', 'read_at', 'time_ago', 'priority_color'
+        ]
+    
+    def get_time_ago(self, obj):
+        from django.utils import timezone
+        from datetime import timedelta
+        
+        now = timezone.now()
+        diff = now - obj.created_at
+        
+        if diff.days > 0:
+            return f"{diff.days} day{'s' if diff.days != 1 else ''} ago"
+        elif diff.seconds > 3600:
+            hours = diff.seconds // 3600
+            return f"{hours} hour{'s' if hours != 1 else ''} ago"
+        elif diff.seconds > 60:
+            minutes = diff.seconds // 60
+            return f"{minutes} minute{'s' if minutes != 1 else ''} ago"
+        else:
+            return "Just now"
+    
+    def get_priority_color(self, obj):
+        colors = {
+            'LOW': '#10b981',      # Green
+            'MEDIUM': '#f59e0b',   # Amber
+            'HIGH': '#ef4444',     # Red
+            'CRITICAL': '#dc2626', # Dark Red
+        }
+        return colors.get(obj.priority, '#6b7280')
+
+class NotificationSummarySerializer(serializers.ModelSerializer):
+    unread_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Notification
+        fields = ['unread_count']
+    
+    def get_unread_count(self, obj):
+        return Notification.objects.filter(is_read=False).count()
 
 class UploadSerializer(serializers.ModelSerializer):
-    file = serializers.FileField()
-    title = serializers.CharField(max_length=200, required=True)
-    
     class Meta:
         model = Document
-        fields = ['title', 'file']
-    
-    def validate_title(self, value):
-        if not value or not value.strip():
-            raise serializers.ValidationError("Title is required")
-        if len(value.strip()) < 3:
-            raise serializers.ValidationError("Title must be at least 3 characters long")
-        return value.strip()
+        fields = ['title', 'owner', 'file']
     
     def validate_file(self, value):
-        if not value:
-            raise serializers.ValidationError("File is required")
-            
-        # Check file size (10MB limit)
-        if value.size > 10 * 1024 * 1024:
-            raise serializers.ValidationError("File size cannot exceed 10MB")
-        
-        if value.size == 0:
-            raise serializers.ValidationError("File cannot be empty")
-        
-        # Check file type (PDF only)
         if not value.name.lower().endswith('.pdf'):
-            raise serializers.ValidationError("Only PDF files are allowed")
+            raise serializers.ValidationError("Only PDF files are allowed.")
         
-        # Additional file name validation
-        if len(value.name) > 100:
-            raise serializers.ValidationError("File name is too long (max 100 characters)")
-            
+        if value.size > 10 * 1024 * 1024:  # 10MB
+            raise serializers.ValidationError("File size must be under 10MB.")
+        
         return value
-    
-    def validate(self, attrs):
-        # Cross-field validation if needed
-        return attrs
 
-class AuditSerializer(serializers.ModelSerializer):
-    ts = serializers.DateTimeField(source='created_at', read_only=True)
-    
+class AuditLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditLog
-        fields = ['ts', 'action', 'actor', 'hash']
-        read_only_fields = ['ts', 'action', 'actor', 'hash']
+        fields = '__all__'
 
 class StatusUpdateSerializer(serializers.Serializer):
-    ACTION_CHOICES = [('APPROVE', 'Approve'), ('REJECT', 'Reject')]
-    action = serializers.ChoiceField(choices=ACTION_CHOICES, required=True)
-    
-    def validate_action(self, value):
-        if value not in ['APPROVE', 'REJECT']:
-            raise serializers.ValidationError("Action must be either 'APPROVE' or 'REJECT'")
-        return value
+    status = serializers.ChoiceField(choices=Document.STATUS_CHOICES)
 
 class DocumentListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for document lists"""

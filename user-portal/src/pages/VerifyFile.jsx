@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import toast from 'react-hot-toast';
-import { verifyAPI } from '../services/api';
+import { documentAPI } from '../services/api';
 
 export default function VerifyFile() {
+  console.log('VerifyFile component loaded');
+  
   const [docId, setDocId] = useState('');
   const [file, setFile] = useState(null);
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState(null);
 
   const onDrop = (accepted) => {
+    console.log('File dropped:', accepted);
     if (accepted?.length) {
       const f = accepted[0];
       if (!f.type.includes('pdf')) return toast.error('Only PDF files are allowed');
@@ -27,15 +30,17 @@ export default function VerifyFile() {
 
   async function handleVerify(e) {
     e.preventDefault();
+    console.log('Verifying document:', { docId, file });
     if (!docId.trim()) return toast.error('Enter doc_id');
     if (!file) return toast.error('Select a PDF');
     try {
       setVerifying(true);
-      const resp = await verifyAPI.byFile(docId.trim(), file);
+      const resp = await documentAPI.verifyByFile(docId.trim(), file);
+      console.log('Verification response:', resp);
       setResult(resp);
-      if (resp.valid) toast.success('Verified'); else toast.error('Invalid / Tampered');
+      if (resp.is_valid) toast.success('Verified'); else toast.error('Invalid / Tampered');
     } catch (err) {
-      console.error(err);
+      console.error('Verification error:', err);
       toast.error(err?.response?.data?.error || 'Verification failed');
     } finally {
       setVerifying(false);
@@ -70,18 +75,22 @@ export default function VerifyFile() {
       </form>
 
       {result && (
-        <div style={{ marginTop: 16, padding: 12, border: result.valid ? '1px solid #c8e6c9' : '1px solid #ffcdd2', background: result.valid ? '#f1f8e9' : '#ffebee' }}>
-          <div style={{ fontWeight: 600 }}>{result.valid ? 'Verified' : 'Invalid / Tampered'}</div>
-          <div>Doc ID: <code>{result.doc_id || docId}</code></div>
-          {result.doc && (
+        <div style={{ marginTop: 16, padding: 12, border: result.is_valid ? '1px solid #c8e6c9' : '1px solid #ffcdd2', background: result.is_valid ? '#f1f8e9' : '#ffebee' }}>
+          <div style={{ fontWeight: 600 }}>{result.is_valid ? 'Verified' : 'Invalid / Tampered'}</div>
+          <div>Doc ID: <code>{result.document_id || docId}</code></div>
+          {result.document_title && (
             <div style={{ marginTop: 8, fontSize: 14 }}>
-              <div>Title: {result.doc.title}</div>
-              <div>Owner: {result.doc.owner}</div>
-              <div>Status: {result.doc.status}</div>
-              <div>Uploaded at: {new Date(result.doc.uploaded_at || result.doc.created_at).toLocaleString()}</div>
+              <div>Title: {result.document_title}</div>
+              <div>Verification Method: {result.verification_method}</div>
+              <div>Notification Created: {result.notification_created ? 'Yes' : 'No'}</div>
             </div>
           )}
-          {!result.valid && result.reason && <div style={{ marginTop: 8, fontSize: 12, color: '#b71c1c' }}>Reason: {result.reason}</div>}
+          {!result.is_valid && (
+            <div style={{ marginTop: 8, fontSize: 12, color: '#b71c1c' }}>
+              <div>Stored Hash: {result.stored_hash}</div>
+              <div>Calculated Hash: {result.calculated_hash}</div>
+            </div>
+          )}
         </div>
       )}
     </div>
